@@ -39,8 +39,12 @@ function toPlainObject(row) {
     return row ? { ...row } : row
 }
 
-async function openDatabase(filename) {
-    db = new Database(filename)
+async function openDatabase(filename, options = {}) {
+    db = new Database(filename, {
+        enableForeignKeyConstraints: false,
+        enableDoubleQuotedStringLiterals: true,
+        ...options
+    })
 }
 async function createFromSchema(filename) {
     if (!db) {

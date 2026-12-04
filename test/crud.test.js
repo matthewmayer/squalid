@@ -184,6 +184,14 @@ describe('Database and CRUD Operations', () => {
             assert.equal(eve.age, 1)
             assert.ok(db.raw)
         })
+
+        it('matches sqlite3 defaults for foreign_keys and double-quoted string literals', async () => {
+            const fk = await db.rawSelect('PRAGMA foreign_keys')
+            assert.equal(fk[0].foreign_keys, 0)
+
+            const dqs = await db.rawSelect('SELECT "hello" AS greeting')
+            assert.equal(dqs[0].greeting, 'hello')
+        })
     })
 
     describe('Many-to-Many helper (m2m)', () => {
