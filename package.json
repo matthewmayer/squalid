@@ -3,6 +3,10 @@
   "version": "2.0.0",
   "description": "A simple SQLite wrapper",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "README.txt"
+  ],
   "engines": {
     "node": ">=22.13.0"
   },
