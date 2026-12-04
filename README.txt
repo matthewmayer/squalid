@@ -4,6 +4,8 @@ Squalid is a simple SQLlite wrapper for Node.js.
 
 ## Installation
 
+Requires Node.js >= 22.13.0 (uses the built-in `node:sqlite` module with zero external dependencies).
+
 ```bash
 npm install squalid
 ```

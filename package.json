@@ -1,17 +1,16 @@
 {
   "name": "squalid",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A simple SQLite wrapper",
   "main": "index.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "test": "node --test"
   },
   "author": "Matt Mayer",
   "license": "MIT",
-  "dependencies": {
-    "sqlite": "^5.1.1",
-    "sqlite3": "^6.0.1"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/matthewmayer/squalid.git"

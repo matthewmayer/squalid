@@ -1,14 +1,46 @@
 "use strict"
-const sqlite = require('sqlite')
-const sqlite3 = require('sqlite3')
+const sqlite = require('node:sqlite')
+const Database = sqlite.Database ?? sqlite.DatabaseSync
 const fs = require('fs')
 const path = require('path')
 let db = null
+
+function normalizeValue(value) {
+    if (value === undefined) return null
+    if (typeof value === 'boolean') return value ? 1 : 0
+    return value
+}
+
+function isPlainObject(value) {
+    if (value === null || typeof value !== 'object') return false
+    if (Array.isArray(value) || ArrayBuffer.isView(value)) return false
+    const proto = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+}
+
+function executeStatement(stmt, method, params) {
+    if (params === undefined) {
+        return stmt[method]()
+    }
+    if (Array.isArray(params)) {
+        return stmt[method](...params.map(normalizeValue))
+    }
+    if (isPlainObject(params)) {
+        const normalized = {}
+        for (const [key, value] of Object.entries(params)) {
+            normalized[key] = normalizeValue(value)
+        }
+        return stmt[method](normalized)
+    }
+    return stmt[method](normalizeValue(params))
+}
+
+function toPlainObject(row) {
+    return row ? { ...row } : row
+}
+
 async function openDatabase(filename) {
-    db = await sqlite.open({
-        filename: filename,
-        driver: sqlite3.Database
-    })
+    db = new Database(filename)
 }
 async function createFromSchema(filename) {
     if (!db) {
@@ -18,12 +50,12 @@ async function createFromSchema(filename) {
         throw new Error(`Schema file ${filename} does not exist`)
     }
     const schema = fs.readFileSync(filename, 'utf8')
-    await db.exec(schema)
+    db.exec(schema)
 }
 async function closeDatabase() {
     try {
         // Close the database connection
-        await db.close()
+        db.close()
         console.log('Database connection closed')
     } catch (err) {
         console.error('Error closing database:', err)
@@ -33,35 +65,35 @@ async function insert(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const results = await db.run(`INSERT INTO ${sql}`, params)
-    return results.lastID
+    const results = executeStatement(db.prepare(`INSERT INTO ${sql}`), 'run', params)
+    return results.lastInsertRowid
 }
 async function update(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const results = await db.run(`UPDATE ${sql}`, params)
+    const results = executeStatement(db.prepare(`UPDATE ${sql}`), 'run', params)
     return results.changes
 }
 async function selectAll(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const rows = await db.all(`SELECT ${sql}`, params)
-    return rows
+    const rows = executeStatement(db.prepare(`SELECT ${sql}`), 'all', params)
+    return rows.map(toPlainObject)
 }
 async function selectOne(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const row = await db.get(`SELECT ${sql}`, params)
-    return row
+    const row = executeStatement(db.prepare(`SELECT ${sql}`), 'get', params)
+    return toPlainObject(row)
 }
 async function selectValue(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const row = await db.get(`SELECT ${sql}`, params)
+    const row = executeStatement(db.prepare(`SELECT ${sql}`), 'get', params)
     if (!row) {
         return undefined
     }
@@ -72,13 +104,13 @@ async function deleteWhere(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    await db.run(`DELETE FROM ${sql}`, params)
+    executeStatement(db.prepare(`DELETE FROM ${sql}`), 'run', params)
 }
 async function truncate(table) {
     if (!db) {
         throw ("No database")
     }
-    await db.run(`DELETE FROM ${table}`)
+    db.prepare(`DELETE FROM ${table}`).run()
 }
 async function runMigrationFile(filename, verbose = false) {
     const migrations = fs.readFileSync(filename, 'utf8')
@@ -88,7 +120,7 @@ async function runMigrationFile(filename, verbose = false) {
             continue
         }
         try {
-            await db.exec(statement)
+            db.exec(statement)
             if (verbose) {
                 console.log("Migration applied: " + statement)
             }
@@ -143,22 +175,21 @@ async function rawSelect(sql, params) {
     if (!db) {
         throw ("No database")
     }
-    const rows = await db.all(sql, params)
-    return rows
+    const rows = executeStatement(db.prepare(sql), 'all', params)
+    return rows.map(toPlainObject)
 }
 async function getPreparedStatement(sql) {
     if (!db) {
         throw ("No database")
     }
-    return await db.prepare(sql)
+    return db.prepare(sql)
 }
 async function runPreparedStatement(statement, params, info) {
     if (!db) {
         throw ("No database")
     }
     try {
-        const ret = await statement.run(...params)
-        return ret
+        return executeStatement(statement, 'run', params)
     } catch (e) {
         throw ("Unexpected error when running prepared statement " + info)
     }
@@ -176,7 +207,7 @@ async function m2m(table1, table2, id1, id2, linked) {
         //delete
         const sql = `DELETE FROM ${table1}_${table2}s WHERE ${table1}_id=? AND ${table2}_id=?`
         try {
-            await db.run(sql, [id1, id2])
+            executeStatement(db.prepare(sql), 'run', [id1, id2])
         } catch (e) {
             console.warn(e)
             //could this fail?
@@ -196,7 +227,9 @@ module.exports = {
     insert,
     m2m,
     openDatabase,
-    raw: db,
+    get raw() {
+        return db
+    },
     runMigrations,
     runMigrationsFolder,
     runMigrationFolder: runMigrationsFolder,

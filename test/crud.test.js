@@ -151,31 +151,38 @@ describe('Database and CRUD Operations', () => {
 
         it('executes prepared statements successfully', async () => {
             const stmt = await db.getPreparedStatement('INSERT INTO users (name, age) VALUES (?, ?)')
-            try {
-                const result = await db.runPreparedStatement(stmt, ['Charlie', 40], 'insert charlie')
-                assert.ok(result.lastID)
+            const result = await db.runPreparedStatement(stmt, ['Charlie', 40], 'insert charlie')
+            assert.ok(result.lastInsertRowid)
+            assert.equal(result.changes, 1)
 
-                const user = await db.selectOne('* FROM users WHERE name = ?', ['Charlie'])
-                assert.equal(user.name, 'Charlie')
-                assert.equal(user.age, 40)
-            } finally {
-                await stmt.finalize()
-            }
+            const user = await db.selectOne('* FROM users WHERE name = ?', ['Charlie'])
+            assert.equal(user.name, 'Charlie')
+            assert.equal(user.age, 40)
         })
 
         it('wraps prepared statement error with info', async () => {
             const stmt = await db.getPreparedStatement('INSERT INTO users (id, name, age) VALUES (?, ?, ?)')
-            try {
-                // insert a user with id 999
-                await db.runPreparedStatement(stmt, [999, 'TestUser', 50], 'insert')
-                // inserting duplicate id 999 will violate primary key constraint
-                await assert.rejects(
-                    async () => await db.runPreparedStatement(stmt, [999, 'DuplicateUser', 51], 'custom_info_tag'),
-                    /Unexpected error when running prepared statement custom_info_tag/
-                )
-            } finally {
-                await stmt.finalize()
-            }
+            // insert a user with id 999
+            await db.runPreparedStatement(stmt, [999, 'TestUser', 50], 'insert')
+            // inserting duplicate id 999 will violate primary key constraint
+            await assert.rejects(
+                async () => await db.runPreparedStatement(stmt, [999, 'DuplicateUser', 51], 'custom_info_tag'),
+                /Unexpected error when running prepared statement custom_info_tag/
+            )
+        })
+
+        it('normalizes boolean, undefined, scalar, and named parameters and returns plain row objects', async () => {
+            const id = await db.insert('users (name, age) VALUES (?, ?)', ['Dana', undefined])
+            const dana = await db.selectOne('* FROM users WHERE id = ?', id)
+            assert.equal(Object.getPrototypeOf(dana), Object.prototype)
+            assert.equal(dana.name, 'Dana')
+            assert.equal(dana.age, null)
+
+            const boolId = await db.insert('users (name, age) VALUES ($name, $age)', { $name: 'Eve', $age: true })
+            const eve = await db.selectOne('* FROM users WHERE id = :id', { id: boolId })
+            assert.equal(eve.name, 'Eve')
+            assert.equal(eve.age, 1)
+            assert.ok(db.raw)
         })
     })
 
